@@ -1,0 +1,12 @@
+{
+  "name": "codeoracle",
+  "category": "RAG",
+  "architecture": "microkernel + auto-discovered language plugins",
+  "interface": "python -m crag",
+  "testing": "plugin contract tests",
+  "demo_cmd": "python -m crag demo",
+  "test_cmd": "python -m pytest tests -q",
+  "entry_points": [
+    "crag/__main__.py"
+  ]
+}
