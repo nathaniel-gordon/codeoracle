@@ -2,6 +2,7 @@
 import sys
 import tempfile
 from pathlib import Path
+from crag.chunker import _python_chunks
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -45,3 +46,58 @@ if __name__ == "__main__":
 
 def test_smoke():
     main()
+
+def test_python_chunks_nested_functions():
+    source = """\
+def outer():
+    def inner():
+        return 42
+    return inner()
+"""
+
+    chunks = _python_chunks(Path("example.py"), "example.py", source)
+
+    symbols = {chunk.symbol for chunk in chunks}
+
+    assert "outer" in symbols
+    assert "outer.inner" in symbols
+
+
+def test_python_chunks_nested_classes_and_methods():
+    source = """\
+class Outer:
+    class Inner:
+        def method(self):
+            return 42
+"""
+
+    chunks = _python_chunks(Path("example.py"), "example.py", source)
+
+    symbols = {chunk.symbol for chunk in chunks}
+
+    assert "Outer" in symbols
+    assert "Outer.Inner" in symbols
+    assert "Outer.Inner.method" in symbols
+
+
+def test_python_chunks_nested_function_line_ranges():
+    source = """\
+def outer():
+    value = 1
+
+    def inner():
+        return value + 1
+
+    return inner()
+"""
+
+    chunks = _python_chunks(Path("example.py"), "example.py", source)
+
+    inner = next(
+        chunk for chunk in chunks
+        if chunk.symbol == "outer.inner"
+    )
+
+    assert inner.start_line == 4
+    assert inner.end_line == 5
+    assert "return value + 1" in inner.text

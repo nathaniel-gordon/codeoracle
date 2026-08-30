@@ -39,36 +39,125 @@ def _python_chunks(path: Path, rel: str, source: str) -> list[CodeChunk]:
         tree = ast.parse(source)
     except SyntaxError:
         return _generic_chunks(rel, source)
+
     lines = source.splitlines()
     chunks: list[CodeChunk] = []
     covered: set[int] = set()
 
     def add(node: ast.AST, symbol: str, kind: str) -> None:
-        start, end = node.lineno, getattr(node, "end_lineno", node.lineno)
+        start = node.lineno
+        end = getattr(node, "end_lineno", node.lineno)
+
         end = min(end, start + MAX_CHUNK_LINES)
+
         text = "\n".join(lines[start - 1:end])
-        chunks.append(CodeChunk(rel, symbol, kind, start, end, text))
+
+        chunks.append(
+            CodeChunk(
+                rel,
+                symbol,
+                kind,
+                start,
+                end,
+                text,
+            )
+        )
+
         covered.update(range(start, end + 1))
 
-    for node in tree.body:
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-            add(node, node.name, "function")
-        elif isinstance(node, ast.ClassDef):
-            header_end = node.body[0].lineno - 1 if node.body else node.lineno
-            head = "\n".join(lines[node.lineno - 1:header_end])
-            doc = ast.get_docstring(node) or ""
-            chunks.append(CodeChunk(rel, node.name, "class", node.lineno,
-                                    getattr(node, "end_lineno", node.lineno),
-                                    f"{head}\n{doc}".strip()))
-            for sub in node.body:
-                if isinstance(sub, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                    add(sub, f"{node.name}.{sub.name}", "method")
-    module_lines = [i + 1 for i, ln in enumerate(lines)
-                    if ln.strip() and (i + 1) not in covered]
+    def visit_body(
+        body: list[ast.stmt],
+        scope: list[str],
+        parents: list[ast.AST],
+    ) -> None:
+        for node in body:
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                symbol = ".".join([*scope, node.name])
+
+                kind = (
+                    "method"
+                    if any(
+                        isinstance(parent, ast.ClassDef)
+                        for parent in parents
+                    )
+                    else "function"
+                )
+
+                add(node, symbol, kind)
+
+                visit_body(
+                    node.body,
+                    [*scope, node.name],
+                    [*parents, node],
+                )
+
+            elif isinstance(node, ast.ClassDef):
+                symbol = ".".join([*scope, node.name])
+
+                header_end = (
+                    node.body[0].lineno - 1
+                    if node.body
+                    else node.lineno
+                )
+
+                head = "\n".join(
+                    lines[node.lineno - 1:header_end]
+                )
+
+                doc = ast.get_docstring(node) or ""
+
+                class_end = getattr(
+                    node,
+                    "end_lineno",
+                    node.lineno,
+                )
+
+                chunks.append(
+                    CodeChunk(
+                        rel,
+                        symbol,
+                        "class",
+                        node.lineno,
+                        class_end,
+                        f"{head}\n{doc}".strip(),
+                    )
+                )
+
+                covered.update(
+                    range(node.lineno, class_end + 1)
+                )
+
+                visit_body(
+                    node.body,
+                    [*scope, node.name],
+                    [*parents, node],
+                )
+
+    visit_body(tree.body, [], [])
+
+    module_lines = [
+        i + 1
+        for i, ln in enumerate(lines)
+        if ln.strip() and (i + 1) not in covered
+    ]
+
     if module_lines:
-        text = "\n".join(lines[i - 1] for i in module_lines[:MAX_CHUNK_LINES])
-        chunks.append(CodeChunk(rel, Path(rel).stem + " (module level)", "block",
-                                module_lines[0], module_lines[-1], text))
+        text = "\n".join(
+            lines[i - 1]
+            for i in module_lines[:MAX_CHUNK_LINES]
+        )
+
+        chunks.append(
+            CodeChunk(
+                rel,
+                Path(rel).stem + " (module level)",
+                "block",
+                module_lines[0],
+                module_lines[-1],
+                text,
+            )
+        )
+
     return chunks
 
 
