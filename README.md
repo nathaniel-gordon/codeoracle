@@ -1,47 +1,43 @@
-# CodeOracle — Codebase Intelligence & RAG Search
+# CodeOracle — Codebase Intelligence with AST Symbol Chunking & Call-Path Tracing
 
-> Ask your codebase questions in plain English. CodeOracle indexes a repository's source files, builds a hybrid BM25 + semantic retrieval layer over code chunks, and answers architecture questions, traces call paths, explains modules, and surfaces relevant snippets.
+CodeOracle is a repository intelligence platform that indexes codebases by structural AST boundaries rather than arbitrary token windows. It builds an in-memory symbol graph that preserves class definitions, function signatures, docstrings, and cross-file import paths, enabling precise code Q&A with exact `file:line` citations.
 
-## What CodeOracle Does
-
-- **Source indexing** — language-aware chunking (Python, JS, Go, Java) by function/class
-- **Hybrid retrieval** — BM25 keyword + TF-IDF cosine fusion with reciprocal-rank reranking
-- **Code Q&A** — answers "where is X handled?", "how does Y work?", "what calls Z?"
-- **Call-path tracing** — follows imports and function references across files
-- **Explanation mode** — summarizes modules and their responsibilities in plain English
-
-## Architecture
+## How CodeOracle Works
 
 ```
-Source Repository
-    └─> LanguageChunker     (AST-aware code chunking)
-    └─> HybridIndex         (BM25 + TF-IDF cosine)
-    └─> RRFRanker           (reciprocal-rank fusion)
-    └─> QueryDispatcher     (question routing + answer synthesis)
-    └─> MicrokernelCore     (plugin-based module registry)
+Repository Source Code (.py)
+         │
+         ▼
+[AST Symbol Chunker] ──► Extracts top-level classes, methods, and functions
+         │
+         ▼
+[In-Memory Symbol Index] ──► Maps symbol signatures, docstrings, and call-paths
+         │
+         ▼
+[Hybrid Search Engine] ──► Combines dense vector similarity + tokenized identifier BM25
+         │
+         ▼
+[Cited Q&A Generator] ──► Synthesizes technical answers with line-exact citations
 ```
 
-## Quickstart
+## Key Capabilities
+
+- **AST Boundary Preservation**: Chunks are never split mid-statement; each symbol includes its parent class context and decorator metadata.
+- **Identifier Tokenizer**: Splits camelCase and snake_case into subwords (e.g. `parseJwtToken` → `parse`, `jwt`, `token`) for robust keyword matching.
+- **Call-Path Graph Resolution**: Discovers downstream callers and upstream dependencies when answering architecture questions.
+
+## Usage
 
 ```bash
-python -m crag index --path ./my_repo    # index a repo
-python -m crag query "where is auth handled?"
-python -m crag demo                      # demo on synthetic codebase
+# Query the demo repository
+python -m cbe --repo output/demo_repo --query "Where is JWT authentication verified?"
+
+# Interactive REPL session
+python -m cbe --interactive
 ```
 
-## Test
+## Testing
 
 ```bash
-python tests/test_smoke.py
+pytest tests/ -v
 ```
-
----
-
-## 👤 Author & Contact
-
-- **Author**: Nathaniel Gordon
-- **Role**: Senior AI & Machine Learning Engineer
-- **GitHub**: [github.com/nathaniel-gordon](https://github.com/nathaniel-gordon)
-- **Portfolio / Upwork**: [upwork.com/freelancers/~015fe5a704f8943797](https://www.upwork.com/freelancers/~015fe5a704f8943797)
-- **Email**: nathanielgordon346@gmail.com
-- **Location**: Tallahassee, FL, USA
